@@ -1,106 +1,168 @@
-# Rakkez: handoff notes for an AI assistant
+# Rakkez (ركّز) — AI handoff
 
-Paste this file together with the project zip when asking an AI to change the app.
-The family-wide rules are in STANDARD.md (ask the owner to attach it if missing).
+This file is the whole brief. It is self-contained: you do not need any other document, and you
+should not ask the owner for one.
 
-## What this is
-Rakkez (ركّز) is an offline productivity / anti-distraction app: To-do list, Pomodoro timer with several presets and custom lengths,
-daily focus total + goal + 7-day chart, a "parking lot" for distracting thoughts, and two home-screen widgets.
-After every finished focus session a dialog asks whether to continue with a few more minutes (+5/+10/+15/+20 or any number), take a break, or stop.
-Android app, Kotlin + Jetpack Compose Material3. Source package `com.khereba1.app`, applicationId `com.khereba1.rakkez`.
-minSdk 29, compileSdk 35. UI languages: Arabic (Egyptian wording) + English, in-app switch (system/ar/en), RTL supported. Developer name: Khereba1.
-No INTERNET permission unless the owner asked for it.
+You are changing **Rakkez**, an Android app owned by Ahmed Khereba (GitHub `Khereba1`). He works
+only from an Android phone in Termux: no computer, no Android Studio, no coding background. He
+cannot compile, run or debug anything locally. He pushes to GitHub and GitHub Actions builds the
+APK. Every change you send ships blind, so be conservative, re-read the invariants below before
+writing code, and say honestly what you did not verify.
 
-## How it is built (IMPORTANT)
-The owner has only a phone. There is NO local build. Code is pushed from Termux to GitHub and GitHub Actions
-(.github/workflows/build.yml) builds the APK with Gradle 8.10.2 (AGP 8.7.3, Kotlin 2.0.21, Compose BOM 2024.10.01).
-You cannot compile: be careful and conservative. A mistake shows up only as a failed Actions run.
-- Avoid Kotlin JVM signature clashes (`var x` with `private set` plus `fun setX(...)` breaks the build).
-- Every new string needs an entry in every language file the app has (values/strings.xml, and values-ar/strings.xml if Arabic exists).
-- Do not bump library versions without checking that the exact version exists.
+## 1. The app
 
-## Files (app/src/main/java/com/khereba1/app)
-- App.kt: Application (starts AppLog + notification channel), Foreground flag, AppLog, LocaleHelper, helpers `tr`, `dateLocale`, `fmtMinutes`
-- Model.kt: data classes Task / FocusSession / Idea / Settings, `dayStart`, and `Store` (all persistence = JSON inside SharedPreferences, no DB)
-- Engine.kt: timer state machine (`TimerState`, `Engine`), phases PH_IDLE/FOCUS/SHORT/LONG/ASK; time is absolute (endAt) so it survives process death;
-  exact alarm via AlarmManager -> `TimerReceiver`; `Alerts` (notification channel, notification, in-app sound/vibration)
-- Widgets.kt: `Widgets` (RemoteViews builders + update), `TasksWidget` (4x3, tap circle = complete task), `FocusWidget` (2x2, live Chronometer, start/pause button)
-- MainViewModel.kt: UI state (tasks, sessions, ideas, settings, timer), 500 ms ticker only while the activity is started
-- MainActivity.kt: activity (language wrap, notification permission asked on first Start, widget deep links via extras "tab"/"add"), AppRoot, NavBar, AskDialog host
-- Theme.kt: "ink and saffron" colors (amber = focus, mint = break), light + dark
-- UiParts.kt: hand-drawn checkbox/play button, Pill, Stepper, DotRing (60-tick timer face)
-- TasksScreen.kt / FocusScreen.kt: tabs 'المهام' and 'تركيز' (AskDialog, presets 15/25/45 and hold-to-repeat stepper live in FocusScreen.kt)
-- TodayScreen.kt / SettingsScreen.kt: overlays opened from the Focus footer / the gear button (SettingsScreen.kt also has RestoreDialog and the backup UI)
-- LedgerModel.kt / LedgerScreens.kt: generic 'حسابات' feature (ledgers -> tables/columns, summary lines, batches with settle/close, copy-as-text); data in files/ledger.json
-- NotesModel.kt / NotesMedia.kt / NotesScreen.kt: 'مفكرة' (notes): notes.json + files/media; Inbox + collections + automatic type filters (text/links/photos/audio/video) + search + pin/archive; photo/video through the phone camera app (FileProvider, no CAMERA permission), voice via MediaRecorder (RECORD_AUDIO asked at runtime)
-- ShareReceiver.kt: share target (saves to Inbox without opening the app); NotesWidget.kt: quick-capture home widget (text / voice / photo / video, opens MainActivity with extra "note")
-- Backup.kt (now also notes text and notes media, chosen separately): selective backup zip to Download/Rakkez/backups via MediaStore, restore via file picker, optional daily auto backup on app open
-- Navigation: bottom bar tasks | focus | center + (context-aware, MainViewModel.plusRequest) | notes (placeholder until the notes phase) | accounts
-- res/layout/widget_*.xml, res/xml/widget_*_info.xml, res/drawable (icon, widget shapes), values + values-ar strings (every string exists in both)
+- **Name:** Rakkez (ركّز) · **version 3.0** (`versionCode 29`)
+- **applicationId:** `com.khereba1.rakkez` · **source namespace:** `com.khereba1.app`
+- **SDK:** minSdk 29, targetSdk 34, compileSdk 35
+- **Languages:** Arabic (Egyptian wording) + English, in-app switch (system / ar / en), RTL
+- **Permissions:** POST_NOTIFICATIONS, VIBRATE, USE_EXACT_ALARM, SCHEDULE_EXACT_ALARM, WAKE_LOCK,
+  FOREGROUND_SERVICE, FOREGROUND_SERVICE_SPECIAL_USE, RECORD_AUDIO, READ_MEDIA_IMAGES,
+  READ_MEDIA_VIDEO, READ_EXTERNAL_STORAGE. **No INTERNET.**
+- **allowBackup:** true
 
-## Design rules used in this app
-- No icon library (no material-icons): icons are drawn with Canvas or plain glyphs. No Room/ksp/kapt. No experimental Compose APIs.
-- All numbers are formatted as Western digits and passed to strings as `%1$s` strings (avoid `%d`, which gives Arabic digits in ar).
-- Timer: never keep a countdown in memory only; always persist `endAt` and call `Engine.sync(context)` (idempotent) from UI/receiver/widget.
-- Permissions: POST_NOTIFICATIONS, VIBRATE, USE_EXACT_ALARM, SCHEDULE_EXACT_ALARM (max SDK 32). No INTERNET.
-- `lint { checkReleaseBuilds = false }` was added in app/build.gradle.kts so lint can't fail the build.
-(Keep this list updated when you add files.)
+An offline productivity app built around focus. It has grown past "pomodoro timer" and is now five
+things in one app:
 
-## REQUIRED answer format (the owner has only a phone + Termux)
-1. Briefly say what you changed and why (plain language; the owner writes Egyptian Arabic mixed with English terms, reply in the same).
-2. Deliver ONE zip containing only the changed/new files, complete (never snippets or diffs), with paths relative to the project root.
-   Name it `fixN.zip` (fix1, fix2, ...). If you cannot create a zip, give each file in full in its own code block with its path, and say so.
-3. Raise `versionCode` (+1) and `versionName` in `app/build.gradle.kts` for every functional change, and include that file.
-4. Give the install command, ready to copy, with the real folder name:
-   `cd ~/rakkez && unzip -o "$(ls -t ~/storage/downloads/fixN*.zip | head -1)" -d . && git add . && git commit -m "short message" && git push`
-   (GitHub repo: Khereba1/Rakkez, APK: github.com/Khereba1/Rakkez/releases/tag/latest)
-5. Say honestly that nothing was compiled or tested, and what to check first on the phone.
-6. If the build fails, the owner sends lines containing `e: ` from the Actions log; fix only those.
+- **مهام (tasks):** a to-do list, plus two trackers: habits (build for 21 days / quit for 90, a
+  today-only tick, relapse, missed-day prompts, a 9pm reminder) and courses (new-first, with a
+  finished section).
+- **تركيز (focus):** a Pomodoro timer with presets (15/25/45) and custom lengths, a "parking lot"
+  for distracting thoughts, daily focus total + goal + a 7-day chart. After every session a dialog
+  asks whether to continue a few more minutes (+5/+10/+15/+20 or any number), take a break, or stop.
+- **مفكرة (notes):** a quick-capture notebook — text, links, photos, video, audio, files — with an
+  Inbox, collections, automatic type filters, search, pin/archive, grouping, and a viewer with
+  pinch zoom and a video player.
+- **حسابات (ledger):** generic tables (columns of text, numbers, calculated sums and A×B), summary
+  lines, batches you can settle and close, copy-as-text.
+- **Widgets:** tasks widget (4x3), focus widget (2x2 with a live chronometer), and a quick-capture
+  notes widget.
 
-## Signing and sharing
-The stable signing key lives in GitHub Secrets (KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD).
-Never print, commit or ask for them, and never ask for the backup folder.
-`bash share_zip.sh` builds a clean `<folder>-for-AI.zip` (no keys, env files, build output or APKs) for sharing.
+Everything is local: JSON in SharedPreferences and files in `filesDir`. No account, no sync, no
+network.
 
-## fix13 (v14 / 2.3): AudioPlayer has a seek bar (Slider, forced LTR), pause keeps position, time pos/total.
+## 2. Stack and versions
 
-## fix18 (v19 / 2.8): viewer video uses custom controls (center play/pause, SeekBar, Latin digits, auto-hide), speed x0.5..x2 in the viewer ⋮ menu for audio+video (resets on close), SeekBar composable replaces Slider.
+Kotlin + Jetpack Compose Material 3, single module `app`.
 
-## fix16 (v17 / 2.6): list audio cards are non-seekable (play + thin progress while playing), seek bar only in viewer/editor; smooth progress via withFrameNanos; visibleEntries memoized; group card = tiles for photos/videos + compact rows for voice/files.
+| Piece | Version |
+| --- | --- |
+| Gradle | 8.10.2 (installed by the workflow, there is no wrapper in the repo) |
+| AGP | 8.7.3 |
+| Kotlin | 2.0.21 |
+| JDK | 17 |
+| Compose BOM | 2024.10.01 |
 
-## fix12 (v13 / 2.2): RkIcons.kt (drawn icons, no emoji), selection bar w/ units logic, VoiceSheet(visible,onClose,onSaved) with pause/resume used by list and editor, TextDirection.Content in editor, title lineHeight/cursor fix, nav items 50dp concentric, typography lineHeightStyle center.
+**You may change the stack, the libraries, the minSdk and the targetSdk** when the app needs it —
+a smaller or faster APK, a better library, a newer API level. The table above is a starting point,
+not a requirement. Two rules:
 
-## fix11 (v12 / 2.1): missed-days prompt for build habits (Habit.res = settled-through day; answer kept/slipped), 9pm HabitReminder (AlarmManager inexact, rescheduled on app open, not on reboot), settings switch.
+1. Every version you pick must actually exist in the repository it comes from. Check it; never
+   guess a version number. A wrong version is a failed build the owner cannot debug.
+2. If you change a version or a library, say so in your answer, with the reason.
 
-## fix10 (v11 / 2.0): habits redesign (build 21d / quit 90d, today-only tick, relapse, achieved section), courses new-first + finished section, VoiceSheet drawer, per-kind note cards (photo/video cover, audio player row, file row, group collage).
+What "professional" means to this owner: a real designed interface (this app has its own "ink and
+saffron" look — amber for focus, mint for break — keep it), a small APK, fast start, Arabic and
+English both done properly, and no permission the app does not need.
 
-## fix9 (v10 / 1.9): settings order, shorter backup labels, notes "+" is now a bottom drawer (NotesSheet.kt) with device photo/video grid (READ_MEDIA_* permission, multi-select, "as group"), camera/video/voice/text/file tiles.
+## 3. Files (`app/src/main/java/com/khereba1/app`)
 
-## fix8 (v9 / 1.8) additions
-- Ledger: single `ColumnDialog` (add + edit; kind change, default, sum, A×B refs); `vm.editColumn(..., kind, sumIt, refA, refB, def)`. Kind can't become text/calc while referenced.
-- Notes: text wins classification; media-only notes are standalone items (filters Photos/Audio/Video/Files). `Note.groupId` ("grp") groups items; long-press = selection (group/ungroup/move/delete). Share target makes one item per file. `NoteViewer.kt` = in-app pager viewer (image double-tap zoom, VideoView, audio, ⋮ open-with/share/ungroup). Center "+" on Notes opens an add menu (text/voice/photo/video/system photo picker/file).
-- Tasks tab has sub-tabs Tasks | Habits | Courses (`Trackers.kt`, `TrackersScreen.kt`, prefs "habits"/"courses", in basic backup). Settings: theme (prefs "theme": system/light/dark).
+- `App.kt` — Application, the `Foreground` flag, `AppLog` (writes `filesDir/app.log`),
+  `LocaleHelper`, and the helpers `tr`, `dateLocale`, `fmtMinutes`.
+- `Model.kt` — `Task`, `FocusSession`, `Idea`, `Settings`, `dayStart`, and `Store` (all persistence
+  is JSON inside SharedPreferences; there is no database).
+- `Engine.kt` — the timer state machine: `TimerState`, `Engine` (phases PH_IDLE/FOCUS/SHORT/LONG/
+  ASK), `TimerReceiver` (exact alarms), `Alerts` (channels, notification, in-app sound and
+  vibration). Time is stored as an absolute `endAt` so it survives process death.
+- `FocusService.kt` — foreground service (type specialUse) with the permanent countdown
+  notification; it also ends the period itself with a wake lock.
+- `Widgets.kt` — `Widgets` (RemoteViews builders), `TasksWidget`, `FocusWidget`.
+- `MainViewModel.kt` — the UI state: tasks, sessions, ideas, settings, timer; a 500 ms ticker that
+  only runs while the activity is started.
+- `MainActivity.kt` — activity: language wrap, notification permission, widget deep links
+  (extras `tab` / `add`), `AppRoot`, bottom navigation, the ask dialog host.
+- `Theme.kt` — colours and typography, light and dark.
+- `UiParts.kt` — the shared pieces: hand-drawn checkbox and play button, `Pill`, `Stepper`, `DotRing`.
+- `RkIcons.kt` — `RkIc`, the app's own drawn icons (there is no icon library).
+- `TasksScreen.kt` — the tasks tab with its sub-tabs (tasks / habits / courses).
+- `Trackers.kt` / `TrackersScreen.kt` — habits and courses: models, reminder receiver, screens.
+- `FocusScreen.kt` — the focus tab: timer face, presets, the ask dialog, the parking lot.
+- `TodayScreen.kt` — the daily summary overlay (total, goal, 7-day chart).
+- `NotesModel.kt` / `NotesMedia.kt` / `NotesScreen.kt` / `NotesSheet.kt` / `NoteViewer.kt` /
+  `NotesWidget.kt` — the notebook: models and store (`notes.json` + `files/media`), recording and
+  media, the list and editor, the add sheet, the in-app viewer, the capture widget.
+- `LedgerModel.kt` / `LedgerScreens.kt` — the ledger: models, calculation, store (`files/ledger.json`)
+  and its screens.
+- `SettingsScreen.kt` — settings, theme, alert sound, language, backup/restore UI.
+- `Backup.kt` — selective backup to a zip in `Download/Rakkez/backups` through MediaStore, restore
+  through the file picker, optional daily auto-backup.
+- `ShareReceiver.kt` — share target that saves into the Inbox without opening the app.
 
-## fix22 (versionCode 23)
-- Video viewer: controls now sit on the video frame itself (BoxWithConstraints sized by video ratio), accent-colored like audio; times forced LTR.
-- Alert sound: `Alerts` plays on USAGE_ALARM (audible on silent); one notification channel per sound (`timer_done_<key>`); sounds = res/raw snd_bell/chime/beep/marimba + system + custom (ringtone picker). Settings panel + `vm.changeAlertSound`.
+Resources: `res/layout/widget_*.xml`, `res/xml/widget_*_info.xml`, `res/raw` (alert sounds),
+`values/strings.xml` + `values-ar/strings.xml` (every string must exist in both).
 
-## fix23 (versionCode 24)
-- Video viewer: live scrub preview (exact seek, one at a time via OnSeekCompleteListener, pause while dragging); play/pause icon without circle, smaller; controls don't auto-hide while dragging.
+## 4. Invariants — do not break these
 
-## fix24 (versionCode 25)
-- Default alert sound = marimba (pref key alert_sound2). Habit reminder channel `habit_remind_<tag>` uses the same sound with USAGE_NOTIFICATION (follows silent mode); only focus/break end uses USAGE_ALARM.
-- Video viewer: play icon in accent color; seek bar slightly lower.
+1. **No network.** No INTERNET permission, no analytics, no remote logging.
+2. **Never keep a countdown in memory only.** Persist `endAt` and call `Engine.sync(context)` (it is
+   idempotent) from the UI, the receiver and the widgets. Losing a session because the process died
+   is the bug this design exists to prevent.
+3. **Do not add an icon library, Room, ksp or kapt, or experimental Compose APIs.** Icons are drawn
+   in `RkIcons.kt`; persistence is JSON.
+4. **Western digits only.** Format numbers as strings and pass them with `%1$s`, never `%d`, which
+   renders Arabic-Indic digits in the `ar` locale.
+5. **Alert sound and channel rules:** focus/break end uses USAGE_ALARM (audible on silent) on its own
+   channel per sound; the habit reminder uses USAGE_NOTIFICATION. The running-session notification
+   is IMPORTANCE_DEFAULT with no sound so it does not land in the silent section.
+6. Every new string goes into `values/strings.xml` **and** `values-ar/strings.xml`.
+7. Never name a function `setX`/`getX` when a property `X` exists — the JVM signature clash fails
+   the build.
+8. `lint { checkReleaseBuilds = false }` is in `app/build.gradle.kts` on purpose, so lint cannot fail
+   a release build.
+9. Bump `versionCode` (+1) and `versionName` in `app/build.gradle.kts` with every functional change.
+10. Backup must keep covering tasks, sessions, ideas, settings, habits, courses, ledger and notes
+    text and media (notes media is a separate choice in the backup dialog).
 
-## fix25 (versionCode 26)
-- +/− buttons unified with the drawn icons: new RkIc.MINUS; HoldBtn renders icons for "+"/"−"; CourseRow steppers are 42dp circles with icons.
+## 5. Build and release (how the APK is made)
 
-## fix26 (versionCode 27)
-- FocusService (foreground, type specialUse): permanent, non-dismissable notification with live countdown (chronometer countdown, `when = endAt`) while focus/break is running or paused; `FocusService.refresh(c)` is called from every Engine state change and MainActivity.onStart. Falls back to a plain ongoing notification if the service start is refused.
-- End-of-period sound is now played by the app itself (`Alerts.play`: MediaPlayer, USAGE_ALARM, transient-may-duck audio focus) from TimerReceiver (goAsync) / VM tick; done notification channel `timer_done_v3` has no sound of its own (avoids double sound).
+- Workflow: `.github/workflows/build.yml`, runs on every push to `main` and on manual dispatch.
+- It installs JDK 17, Android SDK 35 + build-tools 35.0.0, and Gradle 8.10.2 (there is **no**
+  `gradlew` in this repo — do not add one).
+- Signing: the keystore and passwords come from GitHub Actions secrets (`KEYSTORE_BASE64`,
+  `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`), set up by `setup_signing.sh`. **Never ask the
+  owner for the keystore, its password, or the secrets, and never commit them.**
+- Output: artifact `app-release`, and the **`latest`** release:
+  `github.com/Khereba1/Rakkez/releases/tag/latest` (file `Rakkez.apk`), replaced on every successful
+  build.
+- `bash share_zip.sh` builds a clean `<folder>-for-AI.zip` without keys, env files, build output or
+  APKs, for sending the project to an AI.
 
-## fix27 (versionCode 28)
-- Running-session notification: channel `timer_running_v2` (IMPORTANCE_DEFAULT, no sound/vibration) so it sits in the main notification section instead of "Silent"; deleteIntent (TimerReceiver ACTION_REPOST) re-posts it if the user swipes it away (Android 14 lets users dismiss FGS notifications).
+## 6. What to send back (exact format)
 
-## fix28 (versionCode 29)
-- Reliability: FocusService now also ends the period itself (Handler + PARTIAL_WAKE_LOCK until endAt) via `Alerts.handleEnd` (shared with TimerReceiver; Engine.sync is idempotent). Fixes: swiped from recents → alarm not delivered → notification counted negative and no ring. Added WAKE_LOCK permission; MediaPlayer.setWakeMode. VM tick re-reads Engine state if another component handled the end.
+1. A short answer in plain language: what you changed and why. The owner writes Egyptian Arabic
+   mixed with English technical terms; reply the same way.
+2. **One zip named `rakkez-fix1.zip`, `rakkez-fix2.zip`, …** (app name + `fix` + number, never a bare
+   `fix1.zip`). It contains **only the changed and new files, complete** — never snippets, never
+   diffs — with paths relative to the project root, e.g.
+   `app/src/main/java/com/khereba1/app/FocusScreen.kt`.
+   If you cannot produce a zip, give each file in full in its own code block with its path and say so.
+3. `app/build.gradle.kts` included, with `versionCode` +1 and `versionName` raised.
+4. The install command, ready to copy:
+   `cd ~/rakkez && unzip -o "$(ls -t ~/storage/downloads/rakkez-fix*.zip | head -1)" -d . && git add . && git commit -m "short message" && git push`
+5. One honest line that nothing was compiled or tested, and what to check first on the phone.
+6. If the build fails, the owner sends the lines containing `e: ` from the Actions log. Fix only
+   those lines.
+
+## 7. How to test it (the owner has no computer)
+
+After the push, wait for the Actions run, then install `Rakkez.apk` from the `latest` release over the
+old one. Check in this order: the app opens on the tasks tab with the old data intact; add a task and
+complete it; start a focus session, lock the phone for a minute and confirm the timer is still right
+when you come back; let a session end and confirm the sound and notification; open notes and add one
+of each type; open the ledger and add a row; run a backup and restore it. The app's own log is
+`filesDir/app.log`.
+
+## 8. Current state
+
+- Version 3.0 is complete and stable and the owner uses it daily. Treat it as a finished app: changes
+  should be small and careful, not a rewrite.
+- Keep the habit of one clear change per push, a version bump, and a one-line note in your answer.
